@@ -69,16 +69,23 @@ export async function syncChangelog(state,save,post,get=fetchJson,log=console.lo
         const head=rows?.[0]?.sha;
         if(!shaPattern.test(head??""))throw Error("Could not resolve Petal main");
         if(!shaPattern.test(state.commitHead??"")){
-            state.commitHead=head;await save();
-            log("Petal commit changelog initialized at "+head.slice(0,7));
-            return;
-        }
-        if(state.commitHead===head)return;
+            // Publish the current commit once, so enabling the channel has visible feedback.
+            state.commitPending={head,commits:[commitEntry(rows[0])],offset:0};
+            await save();
+            log("Petal commit changelog initialized; posting "+head.slice(0,7));
+        }else if(state.commitHead===head){
+            // Older versions recorded a baseline without ever posting it. Repair once.
+            if(state.commitDeliveryVersion===2){log("Petal changelog up to date at "+head.slice(0,7));return;}
+            state.commitPending={head,commits:[commitEntry(rows[0])],offset:0};
+            await save();
+            log("Petal changelog repairing initial notification for "+head.slice(0,7));
+        }else{
         const result=await collectCommits(state.commitHead,head,get);
         if(result.status==="behind"||result.status==="diverged")log("Petal main history changed ("+result.status+"); tracking the new head");
-        if(!result.commits.length){state.commitHead=head;await save();return;}
-        state.commitPending={head,commits:result.commits,offset:0};
-        await save();
+            if(!result.commits.length){state.commitHead=head;state.commitDeliveryVersion=2;await save();return;}
+            state.commitPending={head,commits:result.commits,offset:0};
+            await save();
+        }
     }
     const pending=state.commitPending;
     // Small batches cover every new commit in chronological order without flooding Discord.
@@ -86,14 +93,20 @@ export async function syncChangelog(state,save,post,get=fetchJson,log=console.lo
         const batch=pending.commits.slice(pending.offset,pending.offset+4);
         await post(commitMessage(batch,pending.head,pending.offset));
         pending.offset+=batch.length;
+        state.commitDeliveryVersion=2;
         await save();
+        log("Petal changelog posted "+batch.length+" commit(s), through "+batch.at(-1).sha.slice(0,7));
     }
     state.commitHead=pending.head;
+    state.commitDeliveryVersion=2;
     delete state.commitPending;
     await save();
 }
 export function startMonitoring(client){
     const releaseChannel=channelId(process.env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID),changelog=channelId(process.env.DISCORD_CHANGELOG_CHANNEL_ID);
+    console.log("Petal release announcements: "+(releaseChannel?"enabled ("+releaseChannel+")":"disabled"));
+    console.log("Petal commit changelog: "+(changelog?"enabled ("+changelog+")":"disabled; set DISCORD_CHANGELOG_CHANNEL_ID"));
+    if(process.env.DISCORD_CHANGELOG_CHANNEL_ID&&!changelog)console.warn("DISCORD_CHANGELOG_CHANNEL_ID is not a valid numeric Discord channel ID");
     if(!releaseChannel&&!changelog)return;
     let running=false,initialized=false,state={};
     const save=async()=>{await mkdir(dir,{recursive:true});await writeFile(file+".tmp",JSON.stringify(state),{mode:0o600});await rename(file+".tmp",file);};

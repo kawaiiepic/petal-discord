@@ -3,11 +3,17 @@ import assert from "node:assert/strict";
 import {collectCommits,syncChangelog,commitMessage} from "../monitor.mjs";
 const sha=n=>n.toString(16).padStart(40,"0");
 const row=n=>({sha:sha(n),commit:{message:"Fix "+n+"\nDetails",author:{name:"Developer"}}});
-test("first run baselines main without historical spam or changing release cursor",async()=>{
-    const state={announcement:"55",changelog:"55"};
-    let saves=0;
-    await syncChangelog(state,async()=>saves++,async()=>assert.fail("unexpected post"),async()=>[row(10)],()=>{});
-    assert.equal(state.commitHead,sha(10));assert.equal(state.announcement,"55");assert.equal(saves,1);
+test("first run posts latest commit once without historical spam or changing release cursor",async()=>{
+    const state={announcement:"55",changelog:"55"},posted=[];
+    await syncChangelog(state,async()=>{},async m=>posted.push(m),async()=>[row(10)],()=>{});
+    assert.equal(state.commitHead,sha(10));assert.equal(state.announcement,"55");assert.equal(posted.length,1);
+    await syncChangelog(state,async()=>{},async()=>assert.fail("duplicate post"),async()=>[row(10)],()=>{});
+});
+test("migrates an older silent baseline once",async()=>{
+    const state={commitHead:sha(10),announcement:"55"},posted=[];
+    await syncChangelog(state,async()=>{},async m=>posted.push(m),async()=>[row(10)],()=>{});
+    assert.equal(posted.length,1);assert.equal(state.commitDeliveryVersion,2);
+    await syncChangelog(state,async()=>{},async()=>assert.fail("duplicate post"),async()=>[row(10)],()=>{});
 });
 test("comparison paginates and includes every commit",async()=>{
     const rows=Array.from({length:105},(_,i)=>row(i+2));
