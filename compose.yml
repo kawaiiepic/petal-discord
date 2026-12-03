@@ -6,10 +6,10 @@ services:
     restart: unless-stopped
     init: true
     environment:
-      DISCORD_APP_ID: "1525744175272951909"
-      DISCORD_GUILD_ID: "1575009819599966318"
-      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?Set DISCORD_BOT_TOKEN in .env}
-      DISCORD_ACTIVITY: "Petal 🌸"
+      DISCORD_APP_ID: "${DISCORD_APP_ID:?Set DISCORD_APP_ID in .env}"
+      DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:?Set DISCORD_GUILD_ID in .env}"
+      DISCORD_BOT_TOKEN: "${DISCORD_BOT_TOKEN:?Set DISCORD_BOT_TOKEN in .env}"
+      DISCORD_ACTIVITY: "${DISCORD_ACTIVITY:-Petal 🌸}"
     read_only: true
     cap_drop:
       - ALL

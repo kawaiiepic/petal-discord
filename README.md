@@ -15,7 +15,7 @@ docker compose up -d --build
 docker compose logs -f petal-discord
 ```
 
-Set DISCORD_BOT_TOKEN in .env. The application and guild IDs are preconfigured. Never commit the token. No inbound ports, privileged intents, database credentials, or reverse proxy needed.
+Set `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, and `DISCORD_BOT_TOKEN` in `.env`. Optionally set `DISCORD_ACTIVITY` to customize the presence text (defaults to Petal 🌸). Never commit the token. The application and guild must match the configured Cloudflare interaction receiver. No inbound ports, privileged intents, database credentials, or reverse proxy needed.
 
 Keep the Discord Interactions Endpoint URL set to https://petal-backend.blossomvale.dev/discord/interactions. Discord delivers commands and button interactions to the Worker, not to this gateway. Invite the bot with bot and applications.commands scopes. Run one gateway instance only.
 
