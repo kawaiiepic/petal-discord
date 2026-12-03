@@ -6,7 +6,7 @@ export const commands=[
     {name:"registration-code",description:"Select the existing Petal code shared with Discord members",type:1,default_member_permissions:"32",options:[{name:"code",description:"Search invitations by label or select an available code",type:3,required:true,autocomplete:true,max_length:128}]},
     {name:"registration-status",description:"View live registration code usage and availability",type:1,default_member_permissions:"32"},
     {name:"registration-disable",description:"Stop issuing registration codes in Discord",type:1,default_member_permissions:"32"},
-    {"name":"link","description":"Link a Petal account with a one-time pairing code","type":1,"options":[{"name":"code","description":"Pairing code from Petal Settings","type":3,"required":true,"max_length":16}]},
+    {"name":"link","description":"Connect Discord from Petal Settings","type":1,"options":[{"name":"code","description":"Legacy pairing code for older Petal versions (optional)","type":3,"required":false,"max_length":16}]},
     {"name":"unlink","description":"Disconnect your Petal account","type":1},
     {"name":"profile","description":"View a linked profile","type":1,"options":[{"name":"user","description":"Discord member","type":6,"required":false}]},
     {"name":"profile-sharing","description":"Choose whether other members can view your profile name","type":1,"options":[{"name":"enabled","description":"Share your linked profile name","type":5,"required":true}]},
