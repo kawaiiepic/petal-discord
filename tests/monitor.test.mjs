@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {collectCommits,syncChangelog,commitMessage,withRolePing,selectNotificationRole} from "../monitor.mjs";
+import {collectCommits,syncChangelog,syncRelease,commitMessage,withRolePing,selectNotificationRole} from "../monitor.mjs";
 const sha=n=>n.toString(16).padStart(40,"0");
 const row=n=>({sha:sha(n),commit:{message:"Fix "+n+"\nDetails",author:{name:"Developer"}}});
 test("first run posts latest commit once without historical spam or changing release cursor",async()=>{
@@ -84,4 +84,25 @@ test("decorative names resolve safely without selecting unrelated or ambiguous r
     assert.equal(selectNotificationRole(roles,null,"New Releases",guild).id,release);
     assert.equal(selectNotificationRole([...roles,{id:"444444444444444444",name:"developer"}],null,"Developer",guild),null);
     assert.equal(selectNotificationRole([{id:developer,name:"Developer Team"}],null,"Developer",guild),null);
+});
+
+const stableRelease=(id=100)=>({id,tag_name:"v0.3."+id,name:"Petal test release",draft:false,prerelease:false,assets:["app-release.apk","petal-linux-x64.tar.gz","petal-windows-x64.zip","petal.ipa"].map(name=>({name,state:"uploaded",size:10}))});
+test("release announces current stable release once even after old silent baseline",async()=>{
+    const channel="1577881908459601930",state={announcement:"100"},posts=[];
+    const get=async url=>{assert.ok(url.endsWith("/releases/latest"));return stableRelease();};
+    assert.equal(await syncRelease(state,channel,async()=>{},async m=>posts.push(m),get,()=>{}),true);
+    assert.equal(state.releaseDelivery[channel],"100");
+    assert.equal(posts.length,1);
+    assert.equal(await syncRelease(state,channel,async()=>{},async()=>assert.fail("duplicate release"),get,()=>{}),false);
+    assert.equal(await syncRelease(state,"222222222222222222",async()=>{},async m=>posts.push(m),get,()=>{}),true);
+    assert.equal(posts.length,2);
+    assert.equal(await syncRelease(state,channel,async()=>{},async m=>posts.push(m),async()=>stableRelease(101),()=>{}),true);
+    assert.equal(state.releaseDelivery[channel],"101");
+});
+test("release waits for assets and retries unsuccessful delivery",async()=>{
+    const state={},channel="1577881908459601930",latest=stableRelease();
+    assert.equal(await syncRelease(state,channel,async()=>assert.fail("premature state save"),async()=>assert.fail("premature post"),async()=>({...latest,assets:latest.assets.slice(1)}),()=>{}),false);
+    await assert.rejects(syncRelease(state,channel,async()=>assert.fail("premature state save"),async()=>{throw Error("send failed");},async()=>latest,()=>{}),/send failed/);
+    assert.equal(state.releaseDelivery,undefined);
+    assert.equal(await syncRelease(state,channel,async()=>{},async()=>{},async()=>latest,()=>{}),true);
 });

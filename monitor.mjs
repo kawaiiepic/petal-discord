@@ -138,11 +138,41 @@ export async function syncChangelog(state,save,post,get=fetchJson,log=console.lo
     delete state.commitPending;
     await save();
 }
+// Track successful release delivery, not merely the last release observed.
+// A new destination (or a legacy state file) receives the latest release once.
+export async function syncRelease(state,channel,save,post,get=fetchJson,log=console.log){
+    const latest=await get(api+"/releases/latest");
+    if(!latest||latest.draft||latest.prerelease||!Number.isSafeInteger(latest.id)||!latest.tag_name)throw Error("No valid stable Petal release");
+    const id=String(latest.id);
+    if(state.releaseDelivery?.[channel]===id){log("Petal release announcements up to date at "+latest.tag_name);return false;}
+    const names=new Set((latest.assets??[]).filter(a=>a.state==="uploaded"&&a.size>0).map(a=>a.name));
+    const required=["app-release.apk","petal-linux-x64.tar.gz","petal-windows-x64.zip","petal.ipa"];
+    if(!required.every(name=>names.has(name))){
+        log("Petal release "+latest.tag_name+" is waiting for all four download assets");
+        return false;
+    }
+    const url="https://github.com/kawaiiepic/Petal/releases/tag/"+encodeURIComponent(latest.tag_name);
+    const nonce=createHash("sha256").update("petal-release:"+channel+":"+id).digest("hex").slice(0,24);
+    await post({nonce,enforceNonce:true,embeds:[{
+        title:"🌸・"+String(latest.name||latest.tag_name).slice(0,180),
+        url,color:15245503,
+        description:"A new Petal release is available!\n\n"+String(latest.body||"See GitHub for details.").slice(0,1200)+"\n\n[Download Petal]("+url+") · [iOS TestFlight](https://testflight.apple.com/join/fPpArZG7)",
+        footer:{text:"Made with love by BlossomVale ♡"}
+    }]});
+    state.releaseDelivery={...state.releaseDelivery,[channel]:id};
+    state.announcement=id;
+    await save();
+    log("Petal release announcement posted: "+latest.tag_name+" in "+channel);
+    return true;
+}
 export function startMonitoring(client){
-    const releaseChannel=channelId(process.env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID),changelog=channelId(process.env.DISCORD_CHANGELOG_CHANNEL_ID);
+    const configured=process.env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID?.trim();
+    // The known Petal server has a designated releases channel; explicit configuration wins.
+    const releaseChannel=channelId(configured||(process.env.DISCORD_GUILD_ID==="1575009819599966318"?"1577881908459601930":"")),changelog=channelId(process.env.DISCORD_CHANGELOG_CHANNEL_ID);
     const releaseRole=process.env.DISCORD_NEW_RELEASES_ROLE_ID?.trim(),developerRole=process.env.DISCORD_DEVELOPER_ROLE_ID?.trim();
     console.log("Petal release announcements: "+(releaseChannel?"enabled ("+releaseChannel+")":"disabled"));
     console.log("Petal commit changelog: "+(changelog?"enabled ("+changelog+")":"disabled; set DISCORD_CHANGELOG_CHANNEL_ID"));
+    if(configured&&!releaseChannel)console.warn("DISCORD_ANNOUNCEMENTS_CHANNEL_ID is not a valid numeric Discord channel ID");
     if(process.env.DISCORD_CHANGELOG_CHANNEL_ID&&!changelog)console.warn("DISCORD_CHANGELOG_CHANNEL_ID is not a valid numeric Discord channel ID");
     if(!releaseChannel&&!changelog)return;
     let running=false,initialized=false,state={};
@@ -156,16 +186,7 @@ export function startMonitoring(client){
             }
             if(releaseChannel){
                 try{
-                    const releases=await fetchJson(api+"/releases?per_page=10");
-                    const newest=releases.find(x=>!x.draft&&!x.prerelease);
-                    if(newest){
-                        const id=String(newest.id);
-                        if(!state.announcement){state.announcement=id;await save();}
-                        else if(state.announcement!==id){
-                            await send(client,releaseChannel,{embeds:[{title:"🌸・"+(newest.name||newest.tag_name).slice(0,180),url:newest.html_url,color:15245503,description:"A new Petal release is available!\n\n"+(newest.body||"See GitHub for details.").slice(0,1200),footer:{text:"Made with love by BlossomVale ♡"}}]},"New Releases",releaseRole);
-                            state.announcement=id;await save();
-                        }
-                    }
+                    await syncRelease(state,releaseChannel,save,message=>send(client,releaseChannel,message,"New Releases",releaseRole));
                 }catch(e){console.error("Petal release monitor: "+(e instanceof Error?e.message:"unknown failure"));}
             }
             if(changelog){
