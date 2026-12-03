@@ -1,0 +1,13 @@
+name: Discord gateway
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -f Dockerfile -t petal-discord-test .
+      - run: docker run --rm petal-discord-test node --check start.mjs
+      - run: docker run --rm petal-discord-test node --check scripts/register-discord-commands.mjs
+      - run: docker run --rm petal-discord-test node --input-type=module -e 'import {Client,Events,GatewayIntentBits,ActivityType} from "discord.js"; const c=new Client({intents:[GatewayIntentBits.Guilds],presence:{status:"online",activities:[{name:"Petal",type:ActivityType.Watching}]}}); if(!Events.ClientReady) process.exit(1); c.destroy();'
