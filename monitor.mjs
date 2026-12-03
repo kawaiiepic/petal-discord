@@ -4,11 +4,30 @@ const dir=process.env.DISCORD_STATE_DIR||"/app/state",file=dir+"/monitor.json";
 const api="https://api.github.com/repos/kawaiiepic/Petal";
 const channelId=s=>/^\d{17,20}$/.test(s??"")?s:null;
 const shaPattern=/^[a-f0-9]{40}$/;
-const options={allowedMentions:{parse:[]}};
-async function send(client,id,message){
+// Only explicitly selected roles may be notified. Never parse mentions in GitHub content.
+export function withRolePing(message,roleId,guildId){
+    const id=channelId(roleId);
+    if(!id||id===guildId)return {...message,allowedMentions:{parse:[],roles:[],users:[]}};
+    return {...message,content:"<@&"+id+">",allowedMentions:{parse:[],roles:[id],users:[]}};
+}
+export function selectNotificationRole(roles,configuredId,name,guildId){
+    const candidates=[...roles].filter(role=>role.id!==guildId&&!role.managed);
+    if(configuredId)return candidates.find(role=>role.id===configuredId)??null;
+    const matches=candidates.filter(role=>role.name===name);
+    return matches.length===1?matches[0]:null;
+}
+async function send(client,id,message,roleName,roleOverride){
     const channel=await client.channels.fetch(id);
     if(!channel?.isTextBased()||!channel.isSendable())throw Error("Channel cannot receive messages");
-    await channel.send({...message,...options});
+    const guild=channel.guild;
+    if(!guild||guild.id!==process.env.DISCORD_GUILD_ID)throw Error("Notification channel is not in the configured Petal guild");
+    let role=null;
+    try{
+        const roles=await guild.roles.fetch();
+        role=selectNotificationRole(roles.values(),roleOverride,roleName,guild.id);
+        if(!role)console.warn("Petal notification role not found or ambiguous: "+roleName+"; sending without ping");
+    }catch{console.warn("Petal notification role lookup failed: "+roleName+"; sending without ping");}
+    await channel.send(withRolePing(message,role?.id,guild.id));
 }
 let githubBlockedUntil=0;
 async function fetchJson(url){
@@ -104,6 +123,7 @@ export async function syncChangelog(state,save,post,get=fetchJson,log=console.lo
 }
 export function startMonitoring(client){
     const releaseChannel=channelId(process.env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID),changelog=channelId(process.env.DISCORD_CHANGELOG_CHANNEL_ID);
+    const releaseRole=process.env.DISCORD_NEW_RELEASES_ROLE_ID?.trim(),developerRole=process.env.DISCORD_DEVELOPER_ROLE_ID?.trim();
     console.log("Petal release announcements: "+(releaseChannel?"enabled ("+releaseChannel+")":"disabled"));
     console.log("Petal commit changelog: "+(changelog?"enabled ("+changelog+")":"disabled; set DISCORD_CHANGELOG_CHANNEL_ID"));
     if(process.env.DISCORD_CHANGELOG_CHANNEL_ID&&!changelog)console.warn("DISCORD_CHANGELOG_CHANNEL_ID is not a valid numeric Discord channel ID");
@@ -125,14 +145,14 @@ export function startMonitoring(client){
                         const id=String(newest.id);
                         if(!state.announcement){state.announcement=id;await save();}
                         else if(state.announcement!==id){
-                            await send(client,releaseChannel,{embeds:[{title:"🌸・"+(newest.name||newest.tag_name).slice(0,180),url:newest.html_url,color:15245503,description:"A new Petal release is available!\n\n"+(newest.body||"See GitHub for details.").slice(0,1200),footer:{text:"Made with love by BlossomVale ♡"}}]});
+                            await send(client,releaseChannel,{embeds:[{title:"🌸・"+(newest.name||newest.tag_name).slice(0,180),url:newest.html_url,color:15245503,description:"A new Petal release is available!\n\n"+(newest.body||"See GitHub for details.").slice(0,1200),footer:{text:"Made with love by BlossomVale ♡"}}]},"New Releases",releaseRole);
                             state.announcement=id;await save();
                         }
                     }
                 }catch(e){console.error("Petal release monitor: "+(e instanceof Error?e.message:"unknown failure"));}
             }
             if(changelog){
-                try{await syncChangelog(state,save,message=>send(client,changelog,message));}
+                try{await syncChangelog(state,save,message=>send(client,changelog,message,"Developer",developerRole));}
                 catch(e){console.error("Petal commit changelog: "+(e instanceof Error?e.message:"unknown failure"));}
             }
         }catch{console.error("Petal monitoring failed; check state volume and channel permissions");}

@@ -13,6 +13,8 @@ services:
       DISCORD_INTERACTIONS_URL: "${DISCORD_INTERACTIONS_URL:-https://petal-backend.blossomvale.dev/discord/interactions}"
       DISCORD_ANNOUNCEMENTS_CHANNEL_ID: "${DISCORD_ANNOUNCEMENTS_CHANNEL_ID:-}"
       DISCORD_CHANGELOG_CHANNEL_ID: "${DISCORD_CHANGELOG_CHANNEL_ID:-}"
+      DISCORD_DEVELOPER_ROLE_ID: "${DISCORD_DEVELOPER_ROLE_ID:-}"
+      DISCORD_NEW_RELEASES_ROLE_ID: "${DISCORD_NEW_RELEASES_ROLE_ID:-}"
       DISCORD_STATE_DIR: /app/state
     volumes:
       - petal-discord-state:/app/state

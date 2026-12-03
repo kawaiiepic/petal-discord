@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {collectCommits,syncChangelog,commitMessage} from "../monitor.mjs";
+import {collectCommits,syncChangelog,commitMessage,withRolePing,selectNotificationRole} from "../monitor.mjs";
 const sha=n=>n.toString(16).padStart(40,"0");
 const row=n=>({sha:sha(n),commit:{message:"Fix "+n+"\nDetails",author:{name:"Developer"}}});
 test("first run posts latest commit once without historical spam or changing release cursor",async()=>{
@@ -55,4 +55,24 @@ test("Markdown escaping preserves commit text without injecting markup",()=>{
     const m=commitMessage([{sha:sha(1),subject:"Fix *bold* [link]",body:"Use _safe_ text",author:"Dev"}],sha(1),0);
     assert.ok(m.embeds[0].description.includes("Fix \\*bold\\* \\[link\\]"));
     assert.ok(m.embeds[0].description.includes("Use \\_safe\\_ text"));
+});
+
+test("notification roles resolve uniquely or by explicit ID",()=>{
+    const guild="111111111111111111",developer="222222222222222222",release="333333333333333333";
+    const roles=[{id:guild,name:"@everyone"},{id:developer,name:"Developer"},{id:release,name:"New Releases"}];
+    assert.equal(selectNotificationRole(roles,null,"Developer",guild).id,developer);
+    assert.equal(selectNotificationRole(roles,null,"New Releases",guild).id,release);
+    assert.equal(selectNotificationRole(roles,release,"Developer",guild).id,release);
+    assert.equal(selectNotificationRole([...roles,{id:"444444444444444444",name:"Developer"}],null,"Developer",guild),null);
+    assert.equal(selectNotificationRole(roles,guild,"Developer",guild),null);
+    assert.equal(selectNotificationRole(roles,"invalid","Developer",guild),null);
+});
+test("notification allows only the chosen role and no mass mentions",()=>{
+    const id="222222222222222222",guild="111111111111111111";
+    const message={embeds:[{description:"@everyone <@&333333333333333333>"}]};
+    const ping=withRolePing(message,id,guild);
+    assert.equal(ping.content,"<@&"+id+">");
+    assert.deepEqual(ping.allowedMentions,{parse:[],roles:[id],users:[]});
+    assert.deepEqual(withRolePing(message,guild,guild).allowedMentions,{parse:[],roles:[],users:[]});
+    assert.equal(withRolePing(message,null,guild).content,undefined);
 });
