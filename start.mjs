@@ -32,7 +32,7 @@ const client=new Client({
 client.on(Events.InteractionCreate,async interaction=>{
     // A Gateway-delivered interaction means the HTTP endpoint is not active.
     // Do not issue invitations here: the Worker owns registration and authorization.
-    const known=["registration-panel","register","registration-code","registration-status","registration-disable","link","unlink","profile","profile-sharing","stats","friends","movie","show","recommend","watchlist","watchparty","upcoming","episode-reminders","poll","admin-stats","registration-create","registration-revoke","bug-report","suggest","status"];
+    const known=["registration-panel","register","registration-code","registration-status","registration-disable","link","unlink","profile","profile-sharing","stats","friends","movie","show","recommend","watchlist","watchparty","upcoming","episode-reminders","poll","admin-stats","registration-create","registration-revoke","status"];
     if(interaction.guildId!==process.env.DISCORD_GUILD_ID)return;
     const petal=(interaction.isChatInputCommand() || interaction.isAutocomplete())?known.includes(interaction.commandName):interaction.isButton() && (interaction.customId==="petal:registration:v1" || interaction.customId.startsWith("petal:party:"));
     if(!petal)return;

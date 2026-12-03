@@ -26,8 +26,6 @@ for(const command of [
     {"name":"admin-stats","description":"View aggregate Petal account statistics","type":1,"default_member_permissions":"32"},
     {"name":"registration-create","description":"Generate a new Petal invitation","type":1,"default_member_permissions":"32","options":[{"name":"label","description":"Invitation label","type":3,"required":true,"max_length":100},{"name":"uses","description":"Maximum successful registrations","type":4,"required":true,"min_value":1,"max_value":1000}]},
     {"name":"registration-revoke","description":"Revoke a Petal invitation","type":1,"default_member_permissions":"32","options":[{"name":"code","description":"Full invitation code","type":3,"required":true,"max_length":128}]},
-    {"name":"bug-report","description":"Submit a public bug report to GitHub","type":1,"options":[{"name":"title","description":"Short title","type":3,"required":true,"max_length":100},{"name":"description","description":"Description without private information","type":3,"required":true,"max_length":1500},{"name":"publish","description":"Confirm that this will be public on GitHub","type":5,"required":true}]},
-    {"name":"suggest","description":"Submit a public feature suggestion to GitHub","type":1,"options":[{"name":"title","description":"Short title","type":3,"required":true,"max_length":100},{"name":"description","description":"Description without private information","type":3,"required":true,"max_length":1500},{"name":"publish","description":"Confirm that this will be public on GitHub","type":5,"required":true}]},
     {"name":"status","description":"Check the Petal backend and database","type":1},
 ]){
     const res=await fetch("https://discord.com/api/v10/applications/"+app+"/guilds/"+guild+"/commands",{
@@ -35,4 +33,17 @@ for(const command of [
     });
     if(!res.ok){console.error("Discord rejected /"+command.name+" (HTTP "+res.status+")");process.exit(1);}
     console.log("Registered /"+command.name);
+}
+
+// Explicitly remove retired commands without disturbing any unrelated guild commands.
+const commandsUrl="https://discord.com/api/v10/applications/"+app+"/guilds/"+guild+"/commands";
+const authorization={Authorization:"Bot "+token};
+const existing=await fetch(commandsUrl,{headers:authorization});
+if(!existing.ok){console.error("Could not list retired Discord commands (HTTP "+existing.status+")");process.exit(1);}
+for(const command of await existing.json()){
+    if(command.type===1 && ["bug-report","suggest"].includes(command.name)){
+        const removed=await fetch(commandsUrl+"/"+command.id,{method:"DELETE",headers:authorization});
+        if(!removed.ok && removed.status!==404){console.error("Could not remove /"+command.name+" (HTTP "+removed.status+")");process.exit(1);}
+        console.log("Removed retired /"+command.name);
+    }
 }
