@@ -1,13 +1,97 @@
 import {readFile,writeFile,rename,mkdir} from "node:fs/promises";
+import {createHash} from "node:crypto";
 const dir=process.env.DISCORD_STATE_DIR||"/app/state",file=dir+"/monitor.json";
+const api="https://api.github.com/repos/kawaiiepic/Petal";
 const channelId=s=>/^\d{17,20}$/.test(s??"")?s:null;
+const shaPattern=/^[a-f0-9]{40}$/;
 const options={allowedMentions:{parse:[]}};
 async function send(client,id,message){
     const channel=await client.channels.fetch(id);
     if(!channel?.isTextBased()||!channel.isSendable())throw Error("Channel cannot receive messages");
     await channel.send({...message,...options});
 }
-async function fetchJson(url){const response=await fetch(url,{headers:{Accept:"application/json","User-Agent":"Petal-Discord"},signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("HTTP "+response.status);return response.json();}
+let githubBlockedUntil=0;
+async function fetchJson(url){
+    if(Date.now()<githubBlockedUntil)throw Error("GitHub API cooldown active");
+    const response=await fetch(url,{headers:{Accept:"application/vnd.github+json","User-Agent":"Petal-Discord"},signal:AbortSignal.timeout(10000)});
+    if(response.status===429||(response.status===403&&response.headers.get("x-ratelimit-remaining")==="0")){
+        const retry=Number(response.headers.get("retry-after")??"0");
+        const reset=Number(response.headers.get("x-ratelimit-reset")??"0")*1000;
+        githubBlockedUntil=Math.max(Date.now()+60000,Date.now()+(Number.isFinite(retry)?retry*1000:0),Number.isFinite(reset)?reset+1000:0);
+    }
+    if(!response.ok)throw Error("GitHub HTTP "+response.status);
+    return response.json();
+}
+const shortText=(s,max)=>String(s??"").replace(/[\x00-\x1f\x7f]/g," ").trim().slice(0,max);
+const safeText=(s,max)=>shortText(s,max).replace(/[\\*_~`|<>\[\]]/g,"\\shortText(s,max).replace(/[\\*_~`|<>\[\]]/g,"\\$&");").slice(0,max);
+export function commitEntry(row){
+    if(!shaPattern.test(row?.sha??""))throw Error("Unexpected GitHub commit SHA");
+    const message=String(row.commit?.message??"Untitled commit");
+    const [subject,...body]=message.split(/\r?\n/);
+    return {sha:row.sha,subject:shortText(subject,200)||"Untitled commit",body:shortText(body.join(" "),220),author:shortText(row.author?.login||row.commit?.author?.name||"Unknown author",80)};
+}
+export async function collectCommits(base,head,get=fetchJson){
+    if(!shaPattern.test(base)||!shaPattern.test(head))throw Error("Invalid commit cursor");
+    if(base===head)return {status:"identical",commits:[]};
+    const prefix=api+"/compare/"+base+"..."+head+"?per_page=100&page=";
+    const first=await get(prefix+"1");
+    if(!["ahead","identical","behind","diverged"].includes(first.status))throw Error("Unexpected GitHub comparison");
+    if(first.status==="behind"||first.status==="identical")return {status:first.status,commits:[]};
+    if(!Number.isSafeInteger(first.total_commits)||first.total_commits<0||!Array.isArray(first.commits))throw Error("Invalid GitHub comparison");
+    const rows=[...first.commits];
+    for(let page=2;page<=Math.ceil(first.total_commits/100);page++){
+        const next=await get(prefix+page);
+        if(!Array.isArray(next.commits))throw Error("Invalid comparison page");
+        rows.push(...next.commits);
+    }
+    const commits=rows.map(commitEntry);
+    if(commits.length!==first.total_commits||new Set(commits.map(c=>c.sha)).size!==commits.length)throw Error("Incomplete GitHub comparison; will retry without advancing cursor");
+    return {status:first.status,commits};
+}
+export function commitMessage(commits,head,offset){
+    const lines=commits.map(c=>{
+        const url="https://github.com/kawaiiepic/Petal/commit/"+c.sha;
+        return "**["+c.sha.slice(0,7)+"]("+url+") · "+safeText(c.subject,200)+"**\n"+
+            "By "+safeText(c.author,80)+(c.body?"\n"+safeText(c.body,220):"");
+    });
+    const nonce=createHash("sha256").update("petal-main:"+head+":"+offset).digest("hex").slice(0,24);
+    return {nonce,enforceNonce:true,embeds:[{
+        title:"🌸・𝓟𝓮𝓽𝓪𝓵 𝓒𝓱𝓪𝓷𝓰𝓮𝓵𝓸𝓰",
+        color:15245503,
+        description:"**"+commits.length+" new commit"+(commits.length===1?"":"s")+" · main**\n\n"+lines.join("\n\n"),
+        footer:{text:"Made with love by BlossomVale ♡"}
+    }]};
+}
+export async function syncChangelog(state,save,post,get=fetchJson,log=console.log){
+    // New cursor deliberately ignores the old release-based state.changelog.
+    if(!state.commitPending){
+        const rows=await get(api+"/commits?sha=main&per_page=1");
+        const head=rows?.[0]?.sha;
+        if(!shaPattern.test(head??""))throw Error("Could not resolve Petal main");
+        if(!shaPattern.test(state.commitHead??"")){
+            state.commitHead=head;await save();
+            log("Petal commit changelog initialized at "+head.slice(0,7));
+            return;
+        }
+        if(state.commitHead===head)return;
+        const result=await collectCommits(state.commitHead,head,get);
+        if(result.status==="behind"||result.status==="diverged")log("Petal main history changed ("+result.status+"); tracking the new head");
+        if(!result.commits.length){state.commitHead=head;await save();return;}
+        state.commitPending={head,commits:result.commits,offset:0};
+        await save();
+    }
+    const pending=state.commitPending;
+    // Small batches cover every new commit in chronological order without flooding Discord.
+    while(pending.offset<pending.commits.length){
+        const batch=pending.commits.slice(pending.offset,pending.offset+4);
+        await post(commitMessage(batch,pending.head,pending.offset));
+        pending.offset+=batch.length;
+        await save();
+    }
+    state.commitHead=pending.head;
+    delete state.commitPending;
+    await save();
+}
 export function startMonitoring(client){
     const releaseChannel=channelId(process.env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID),changelog=channelId(process.env.DISCORD_CHANGELOG_CHANNEL_ID);
     if(!releaseChannel&&!changelog)return;
@@ -20,26 +104,27 @@ export function startMonitoring(client){
                 try{state=JSON.parse(await readFile(file,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;state={};}
                 initialized=true;
             }
-            if(releaseChannel||changelog){
+            if(releaseChannel){
                 try{
-                    const releases=await fetchJson("https://api.github.com/repos/kawaiiepic/Petal/releases?per_page=10");
+                    const releases=await fetchJson(api+"/releases?per_page=10");
                     const newest=releases.find(x=>!x.draft&&!x.prerelease);
                     if(newest){
-                        for(const [key,id,details] of [["announcement",releaseChannel,false],["changelog",changelog,true]]){
-                            if(!id)continue;
-                            if(!state[key]){state[key]=String(newest.id);await save();continue;}
-                            if(state[key]!==String(newest.id)){
-                                if(details&&id===releaseChannel){state[key]=String(newest.id);await save();continue;}
-                                await send(client,id,{embeds:[{title:"🌸・"+(newest.name||newest.tag_name).slice(0,180),url:newest.html_url,color:15245503,description:details?(newest.body||"See GitHub for details.").slice(0,3800):"A new Petal release is available!\n\n"+(newest.body||"See GitHub for details.").slice(0,1200),footer:{text:"Made with love by BlossomVale ♡"}}]});
-                                state[key]=String(newest.id);await save();
-                            }
+                        const id=String(newest.id);
+                        if(!state.announcement){state.announcement=id;await save();}
+                        else if(state.announcement!==id){
+                            await send(client,releaseChannel,{embeds:[{title:"🌸・"+(newest.name||newest.tag_name).slice(0,180),url:newest.html_url,color:15245503,description:"A new Petal release is available!\n\n"+(newest.body||"See GitHub for details.").slice(0,1200),footer:{text:"Made with love by BlossomVale ♡"}}]});
+                            state.announcement=id;await save();
                         }
                     }
-                }catch{console.error("Petal release monitor could not check or post releases");}
+                }catch(e){console.error("Petal release monitor: "+(e instanceof Error?e.message:"unknown failure"));}
             }
-
+            if(changelog){
+                try{await syncChangelog(state,save,message=>send(client,changelog,message));}
+                catch(e){console.error("Petal commit changelog: "+(e instanceof Error?e.message:"unknown failure"));}
+            }
         }catch{console.error("Petal monitoring failed; check state volume and channel permissions");}
         finally{running=false;}
     }
-    void tick();setInterval(()=>void tick(),120000).unref();
+    // Two endpoints at two-minute intervals would exhaust GitHub's anonymous hourly quota.
+    void tick();setInterval(()=>void tick(),releaseChannel&&changelog?180000:120000).unref();
 }
