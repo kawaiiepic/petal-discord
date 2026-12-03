@@ -23,7 +23,7 @@ async function fetchJson(url){
     return response.json();
 }
 const shortText=(s,max)=>String(s??"").replace(/[\x00-\x1f\x7f]/g," ").trim().slice(0,max);
-const safeText=(s,max)=>shortText(s,max).replace(/[\\*_~`|<>\[\]]/g,"\\shortText(s,max).replace(/[\\*_~`|<>\[\]]/g,"\\$&");").slice(0,max);
+const safeText=(s,max)=>shortText(s,max).replace(/[\\*_~\x60|<>\[\]]/g,ch=>"\\"+ch).slice(0,max);
 export function commitEntry(row){
     if(!shaPattern.test(row?.sha??""))throw Error("Unexpected GitHub commit SHA");
     const message=String(row.commit?.message??"Untitled commit");

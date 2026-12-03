@@ -44,3 +44,9 @@ test("commit messages are bounded and use stable nonce",()=>{
     assert.equal(m.nonce,commitMessage([item],sha(2),0).nonce);
     assert.notEqual(m.nonce,commitMessage([item],sha(2),4).nonce);
 });
+
+test("Markdown escaping preserves commit text without injecting markup",()=>{
+    const m=commitMessage([{sha:sha(1),subject:"Fix *bold* [link]",body:"Use _safe_ text",author:"Dev"}],sha(1),0);
+    assert.ok(m.embeds[0].description.includes("Fix \\*bold\\* \\[link\\]"));
+    assert.ok(m.embeds[0].description.includes("Use \\_safe\\_ text"));
+});
