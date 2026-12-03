@@ -76,3 +76,12 @@ test("notification allows only the chosen role and no mass mentions",()=>{
     assert.deepEqual(withRolePing(message,guild,guild).allowedMentions,{parse:[],roles:[],users:[]});
     assert.equal(withRolePing(message,null,guild).content,undefined);
 });
+
+test("decorative names resolve safely without selecting unrelated or ambiguous roles",()=>{
+    const guild="111111111111111111",developer="222222222222222222",release="333333333333333333";
+    const roles=[{id:developer,name:"💻・𝓓𝓮𝓿𝓮𝓵𝓸𝓹𝓮𝓻"},{id:release,name:"🌸 New Releases"}];
+    assert.equal(selectNotificationRole(roles,null,"Developer",guild).id,developer);
+    assert.equal(selectNotificationRole(roles,null,"New Releases",guild).id,release);
+    assert.equal(selectNotificationRole([...roles,{id:"444444444444444444",name:"developer"}],null,"Developer",guild),null);
+    assert.equal(selectNotificationRole([{id:developer,name:"Developer Team"}],null,"Developer",guild),null);
+});

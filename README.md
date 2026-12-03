@@ -50,7 +50,7 @@ The gateway goes online before synchronizing commands. It lists existing guild c
 
 ## Notification roles
 
-Changelog messages ping the exact `Developer` role and stable release announcements ping the exact `New Releases` role in the configured Petal guild. Set `DISCORD_DEVELOPER_ROLE_ID` or `DISCORD_NEW_RELEASES_ROLE_ID` in `.env` to override name lookup (recommended if role names are duplicated). Missing, ambiguous, managed or @everyone roles are never pinged; the notification is still posted. Enable the role’s mentionability or grant the bot Mention @everyone, @here, and All Roles in the respective channels if you want Discord to deliver the ping. The bot restricts allowed mentions to the selected role; GitHub content cannot trigger other pings. No historical notifications are replayed merely by enabling role pings.
+Changelog messages ping the `Developer` role and stable release announcements ping the `New Releases` role in the configured Petal guild. Exact names take precedence; a unique normalized name may include decorative Unicode letters, emoji, case or punctuation. Delivery logs report role resolution and whether Discord recorded the mention. Set `DISCORD_DEVELOPER_ROLE_ID` or `DISCORD_NEW_RELEASES_ROLE_ID` in `.env` to override name lookup (recommended if role names are duplicated). Missing, ambiguous, managed or @everyone roles are never pinged; the notification is still posted. Enable the role’s mentionability or grant the bot Mention @everyone, @here, and All Roles in the respective channels if you want Discord to deliver the ping. The bot restricts allowed mentions to the selected role; GitHub content cannot trigger other pings. No historical notifications are replayed merely by enabling role pings.
 
 ## Welcome messages
 

@@ -10,10 +10,16 @@ export function withRolePing(message,roleId,guildId){
     if(!id||id===guildId)return {...message,allowedMentions:{parse:[],roles:[],users:[]}};
     return {...message,content:"<@&"+id+">",allowedMentions:{parse:[],roles:[id],users:[]}};
 }
+// Prefer literal names, then tolerate decorative Unicode fonts, emoji,
+ // punctuation, case and spacing. Never guess when multiple roles match.
+const normalizedRoleName=name=>String(name??"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 export function selectNotificationRole(roles,configuredId,name,guildId){
-    const candidates=[...roles].filter(role=>role.id!==guildId&&!role.managed);
+    const candidates=[...roles].filter(role=>channelId(role.id)&&role.id!==guildId&&!role.managed);
     if(configuredId)return candidates.find(role=>role.id===configuredId)??null;
-    const matches=candidates.filter(role=>role.name===name);
+    const exact=candidates.filter(role=>role.name===name);
+    if(exact.length)return exact.length===1?exact[0]:null;
+    const key=normalizedRoleName(name);
+    const matches=candidates.filter(role=>key&&normalizedRoleName(role.name)===key);
     return matches.length===1?matches[0]:null;
 }
 async function send(client,id,message,roleName,roleOverride){
@@ -25,9 +31,20 @@ async function send(client,id,message,roleName,roleOverride){
     try{
         const roles=await guild.roles.fetch();
         role=selectNotificationRole(roles.values(),roleOverride,roleName,guild.id);
-        if(!role)console.warn("Petal notification role not found or ambiguous: "+roleName+"; sending without ping");
-    }catch{console.warn("Petal notification role lookup failed: "+roleName+"; sending without ping");}
-    await channel.send(withRolePing(message,role?.id,guild.id));
+    }catch(error){
+        console.warn("Petal notification role fetch failed: "+(error instanceof Error?error.message:"unknown error")+"; trying guild cache");
+        role=selectNotificationRole(guild.roles.cache.values(),roleOverride,roleName,guild.id);
+    }
+    if(!role){
+        const variable=roleName==="Developer"?"DISCORD_DEVELOPER_ROLE_ID":"DISCORD_NEW_RELEASES_ROLE_ID";
+        console.warn("Petal notification role not found or ambiguous: "+roleName+"; set "+variable+" to its numeric role ID. Sending without ping.");
+    }else{
+        console.log("Petal notification role resolved: "+roleName+" ("+role.id+")");
+        const permissions=channel.permissionsFor?.(client.user);
+        if(!role.mentionable&&!permissions?.has("MentionEveryone"))console.warn("Petal cannot notify "+roleName+" unless the role is mentionable or the bot has Mention Everyone in this channel.");
+    }
+    const posted=await channel.send(withRolePing(message,role?.id,guild.id));
+    if(role)console.log("Petal notification posted with role mention: "+role.id+"; Discord recorded mention="+(posted.mentions?.roles?.has(role.id)??false));
 }
 let githubBlockedUntil=0;
 async function fetchJson(url){
