@@ -5,3 +5,5 @@
 !scripts/register-discord-commands.mjs
 
 !monitor.mjs
+
+!welcome.mjs

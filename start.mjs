@@ -1,5 +1,6 @@
 import { Client, Events, GatewayIntentBits, ActivityType } from "discord.js";
 import {startMonitoring} from "./monitor.mjs";
+import {welcomeConfiguration,welcomeMember} from "./welcome.mjs";
 import {syncCommands,commands} from "./scripts/register-discord-commands.mjs";
 const token=process.env.DISCORD_BOT_TOKEN?.trim();
 if(!token){console.error("DISCORD_BOT_TOKEN is required");process.exit(1);}
@@ -32,9 +33,16 @@ try {
     }else console.log("Discord interactions endpoint verified: "+endpoint);
 }catch(error){console.error("Discord interactions setup: "+(error instanceof Error?error.message:"unknown error"));}
 
+const welcome=welcomeConfiguration();
+console.log("Petal welcome messages: "+(welcome.enabled?"enabled ("+welcome.channel+")":"disabled; set DISCORD_WELCOME_CHANNEL_ID"));
+if(welcome.enabled)console.log("Welcome messages require Server Members Intent in the Discord Developer Portal.");
 const client=new Client({
-    intents:[GatewayIntentBits.Guilds],
+    intents:[GatewayIntentBits.Guilds,...(welcome.enabled?[GatewayIntentBits.GuildMembers]:[])],
     presence:{status:"online",activities:[{name:process.env.DISCORD_ACTIVITY || "Petal 🌸",type:ActivityType.Watching}]}
+});
+client.on(Events.GuildMemberAdd,async member=>{
+    try{if(await welcomeMember(client,member,welcome))console.log("Petal welcome message posted");}
+    catch(error){console.error("Petal welcome message failed: "+(error instanceof Error?error.message:"unknown error"));}
 });
 client.on(Events.InteractionCreate,async interaction=>{
     // A Gateway-delivered interaction means the HTTP endpoint is not active.
@@ -61,4 +69,4 @@ const watchdog=setInterval(()=>{
 },30000);
 watchdog.unref();
 for(const signal of ["SIGINT","SIGTERM"])process.once(signal,()=>{clearInterval(watchdog);client.destroy();process.exit(0);});
-try{await client.login(token);}catch{console.error("Discord login failed; check the token and network");process.exit(1);}
+try{await client.login(token);}catch(error){console.error("Discord login failed: "+(error instanceof Error?error.message:"unknown error"));if(welcome.enabled)console.error("Check Server Members Intent in the Developer Portal, or remove DISCORD_WELCOME_CHANNEL_ID to disable welcomes.");process.exit(1);}

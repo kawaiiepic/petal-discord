@@ -15,7 +15,7 @@ docker compose up -d --build
 docker compose logs -f petal-discord
 ```
 
-Set `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, and `DISCORD_BOT_TOKEN` in `.env`. Optionally set `DISCORD_ACTIVITY` to customize the presence text (defaults to Petal 🌸). Never commit the token. The application and guild must match the configured Cloudflare interaction receiver. No inbound ports, privileged intents, database credentials, or reverse proxy needed.
+Set `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, and `DISCORD_BOT_TOKEN` in `.env`. Optionally set `DISCORD_ACTIVITY` to customize the presence text (defaults to Petal 🌸). Never commit the token. The application and guild must match the configured Cloudflare interaction receiver. No inbound ports, database credentials, or reverse proxy needed. Optional welcome messages require Server Members Intent.
 
 The gateway checks the Interactions Endpoint URL at startup and attempts to configure it if missing (defaults to https://petal-backend.blossomvale.dev/discord/interactions; override using `DISCORD_INTERACTIONS_URL`). A different existing endpoint is never overwritten automatically. If setup fails or mismatches, check the Developer Portal and Worker deployment; gateway-delivered commands receive a connection diagnostic instead of timing out. Discord delivers commands and button interactions to the Worker, not to this gateway. Invite the bot with bot and applications.commands scopes. Run one gateway instance only.
 
@@ -51,3 +51,7 @@ The gateway goes online before synchronizing commands. It lists existing guild c
 ## Notification roles
 
 Changelog messages ping the exact `Developer` role and stable release announcements ping the exact `New Releases` role in the configured Petal guild. Set `DISCORD_DEVELOPER_ROLE_ID` or `DISCORD_NEW_RELEASES_ROLE_ID` in `.env` to override name lookup (recommended if role names are duplicated). Missing, ambiguous, managed or @everyone roles are never pinged; the notification is still posted. Enable the role’s mentionability or grant the bot Mention @everyone, @here, and All Roles in the respective channels if you want Discord to deliver the ping. The bot restricts allowed mentions to the selected role; GitHub content cannot trigger other pings. No historical notifications are replayed merely by enabling role pings.
+
+## Welcome messages
+
+In Discord Developer Portal → Petal → Bot → Privileged Gateway Intents, enable Server Members Intent before enabling welcome messages. Set `DISCORD_WELCOME_CHANNEL_ID` in `.env` to the welcome text channel ID, and optionally `DISCORD_DOWNLOADS_CHANNEL_ID`, `DISCORD_REGISTRATION_CHANNEL_ID`, and `DISCORD_ROLES_CHANNEL_ID` to create clickable channel mentions. Missing link IDs use plain channel names. Rebuild the container. The bot welcomes each new human member in the configured guild with the Petal greeting, a mention of that member only, and the current member count with the correct ordinal suffix. Discord's count includes bots. The bot needs View Channel and Send Messages in the welcome channel. No historical members are welcomed on restart. After verifying a new join, disable Carl-bot's welcome feature before removing Carl-bot; migrate any other features you still use separately. No Message Content or Presence Intent is required.
