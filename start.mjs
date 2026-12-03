@@ -1,4 +1,5 @@
 import { Client, Events, GatewayIntentBits, ActivityType } from "discord.js";
+import {startMonitoring} from "./monitor.mjs";
 const token=process.env.DISCORD_BOT_TOKEN?.trim();
 if(!token){console.error("DISCORD_BOT_TOKEN is required");process.exit(1);}
 process.env.DISCORD_BOT_TOKEN=token;
@@ -31,9 +32,9 @@ const client=new Client({
 client.on(Events.InteractionCreate,async interaction=>{
     // A Gateway-delivered interaction means the HTTP endpoint is not active.
     // Do not issue invitations here: the Worker owns registration and authorization.
-    const known=["registration-panel","register","registration-code","registration-status","registration-disable"];
+    const known=["registration-panel","register","registration-code","registration-status","registration-disable","link","unlink","profile","profile-sharing","stats","friends","movie","show","recommend","watchlist","watchparty","upcoming","episode-reminders","poll","admin-stats","registration-create","registration-revoke","bug-report","suggest","status"];
     if(interaction.guildId!==process.env.DISCORD_GUILD_ID)return;
-    const petal=(interaction.isChatInputCommand() || interaction.isAutocomplete())?known.includes(interaction.commandName):interaction.isButton() && interaction.customId==="petal:registration:v1";
+    const petal=(interaction.isChatInputCommand() || interaction.isAutocomplete())?known.includes(interaction.commandName):interaction.isButton() && (interaction.customId==="petal:registration:v1" || interaction.customId.startsWith("petal:party:"));
     if(!petal)return;
     console.error("Petal interaction reached Gateway instead of Worker; check Interactions Endpoint URL.");
     try{
@@ -41,7 +42,7 @@ client.on(Events.InteractionCreate,async interaction=>{
         else if(interaction.isRepliable())await interaction.reply({content:"Petal registration service is not connected. Please contact staff.",flags:64});
     }catch{console.error("Could not acknowledge misrouted interaction");}
 });
-client.on(Events.ClientReady,c=>console.log("Petal gateway online as "+c.user.tag));
+client.once(Events.ClientReady,c=>{console.log("Petal gateway online as "+c.user.tag);startMonitoring(c);});
 client.on(Events.ShardResume,id=>console.log("Discord gateway resumed: "+id));
 client.on(Events.ShardReconnecting,id=>console.log("Discord gateway reconnecting: "+id));
 client.on(Events.ShardError,()=>console.error("Discord gateway error; reconnect handled by discord.js"));

@@ -37,3 +37,7 @@ docker compose up -d --build
 ```
 
 If migrating from the old petal-backend Docker service, stop the old container before starting this one. The existing invitation selection and registration panel are unaffected. The gateway restarts unless explicitly stopped; ensure Docker starts on boot. If the gateway is down, the Cloudflare interaction endpoint can still serve requests.
+
+## Account and community features
+
+Pair through Petal Settings → Discord account, then `/link code:`. The pairing code expires in 10 minutes and is single-use. `/unlink`, `/profile`, `/profile-sharing`, `/stats`, `/friends`, `/watchlist`, `/recommend`, `/movie`, `/show`, `/upcoming`, `/watchparty`, `/episode-reminders`, `/poll`, `/admin-stats`, `/registration-create`, `/registration-revoke`, `/bug-report`, `/suggest` and `/status` are registered at startup. Private history commands are ephemeral; profile sharing and episode DMs are opt-in. For roles, registration counter and GitHub issue creation see backend Discord docs. Optional announcement/changelog/status channel IDs in `.env` enable persistent release and health monitoring; the monitor baselines the current release and announces subsequent releases, and uses two consecutive checks for outage/recovery. No existing releases are spammed. Keep the state volume when upgrading.
