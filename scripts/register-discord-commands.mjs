@@ -8,7 +8,7 @@ export const commands=[
     {name:"registration-disable",description:"Stop issuing registration codes in Discord",type:1,default_member_permissions:"32"},
     {"name":"link","description":"Connect Discord from Petal Settings","type":1,"options":[{"name":"code","description":"Legacy pairing code for older Petal versions (optional)","type":3,"required":false,"max_length":16}]},
     {"name":"unlink","description":"Disconnect your Petal account","type":1},
-    {"name":"profile","description":"View a linked profile","type":1,"options":[{"name":"user","description":"Discord member","type":6,"required":false}]},
+    {"name":"profile","description":"View a public Petal profile or linked Discord member","type":1,"options":[{"name":"user","description":"Discord member sharing their profile (optional)","type":6,"required":false},{"name":"name","description":"Public Petal profile name or ID (no linking needed)","type":3,"required":false,"max_length":100}]},
     {"name":"profile-sharing","description":"Choose whether other members can view your profile name","type":1,"options":[{"name":"enabled","description":"Share your linked profile name","type":5,"required":true}]},
     {"name":"stats","description":"View your private Petal watching statistics","type":1},
     {"name":"friends","description":"View the Petal profiles you follow","type":1},

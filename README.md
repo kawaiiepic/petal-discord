@@ -45,3 +45,5 @@ Connect through Petal Settings → General → Connect Discord, authorize Discor
 ## Command synchronization
 
 The gateway goes online before synchronizing commands. It lists existing guild commands, skips identical definitions, patches changed commands, creates missing commands and removes only explicitly retired commands. Discord HTTP 429 responses are retried after the provided rate-limit delay without restarting the gateway. Other synchronization failures retry after five minutes. Run a single gateway instance. The standalone `npm run register-commands` command uses the same synchronizer.
+
+`/profile name:` is available to all members, even without a linked Petal account. `/profile user:` resolves a Discord account when its owner has enabled association sharing. The profile embed shows completed-watch statistics and recent titles; the owner's favorites are visible only to themselves.
