@@ -9,9 +9,9 @@ async function send(client,id,message){
 }
 async function fetchJson(url){const response=await fetch(url,{headers:{Accept:"application/json","User-Agent":"Petal-Discord"},signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("HTTP "+response.status);return response.json();}
 export function startMonitoring(client){
-    const releaseChannel=channelId(process.env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID),changelog=channelId(process.env.DISCORD_CHANGELOG_CHANNEL_ID),statusChannel=channelId(process.env.DISCORD_STATUS_CHANNEL_ID);
-    if(!releaseChannel&&!changelog&&!statusChannel)return;
-    let running=false,initialized=false,state={},failures=0,successes=0;
+    const releaseChannel=channelId(process.env.DISCORD_ANNOUNCEMENTS_CHANNEL_ID),changelog=channelId(process.env.DISCORD_CHANGELOG_CHANNEL_ID);
+    if(!releaseChannel&&!changelog)return;
+    let running=false,initialized=false,state={};
     const save=async()=>{await mkdir(dir,{recursive:true});await writeFile(file+".tmp",JSON.stringify(state),{mode:0o600});await rename(file+".tmp",file);};
     async function tick(){
         if(running||!client.isReady())return;running=true;
@@ -37,16 +37,7 @@ export function startMonitoring(client){
                     }
                 }catch{console.error("Petal release monitor could not check or post releases");}
             }
-            if(statusChannel){
-                let healthy=false;
-                try{const r=await fetch("https://petal-backend.blossomvale.dev/health",{signal:AbortSignal.timeout(10000)});healthy=r.ok;}catch{}
-                if(healthy){successes++;failures=0;}else{failures++;successes=0;}
-                const next=failures>=2?"offline":successes>=2?"online":null;
-                if(next&&next!==state.health){
-                    if(state.health||next==="offline")await send(client,statusChannel,{embeds:[{title:next==="online"?"🌸・Petal is back online":"⚠️・Petal service interruption",description:next==="online"?"The backend health check is responding again.":"The backend health check failed twice. We will post a recovery update when it responds again.",color:next==="online"?15245503:16753920}]});
-                    state.health=next;await save();
-                }
-            }
+
         }catch{console.error("Petal monitoring failed; check state volume and channel permissions");}
         finally{running=false;}
     }
