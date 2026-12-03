@@ -17,13 +17,13 @@ docker compose logs -f petal-discord
 
 Set `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, and `DISCORD_BOT_TOKEN` in `.env`. Optionally set `DISCORD_ACTIVITY` to customize the presence text (defaults to Petal 🌸). Never commit the token. The application and guild must match the configured Cloudflare interaction receiver. No inbound ports, privileged intents, database credentials, or reverse proxy needed.
 
-Keep the Discord Interactions Endpoint URL set to https://petal-backend.blossomvale.dev/discord/interactions. Discord delivers commands and button interactions to the Worker, not to this gateway. Invite the bot with bot and applications.commands scopes. Run one gateway instance only.
+The gateway checks the Interactions Endpoint URL at startup and attempts to configure it if missing (defaults to https://petal-backend.blossomvale.dev/discord/interactions; override using `DISCORD_INTERACTIONS_URL`). A different existing endpoint is never overwritten automatically. If setup fails or mismatches, check the Developer Portal and Worker deployment; gateway-delivered commands receive a connection diagnostic instead of timing out. Discord delivers commands and button interactions to the Worker, not to this gateway. Invite the bot with bot and applications.commands scopes. Run one gateway instance only.
 
 ## Commands
 
 - /registration-panel: publish the registration panel in the registration channel.
 - /register: privately request the selected code.
-- /registration-code code: select an existing Petal invitation in a staff channel.
+- /registration-code code: select an existing Petal invitation in a staff channel; autocomplete shows labels and live usage, excluding full/revoked invitations. You can still paste a full code.
 - /registration-status: view live usage and availability.
 - /registration-disable: stop issuing codes.
 

@@ -10,6 +10,7 @@ services:
       DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:?Set DISCORD_GUILD_ID in .env}"
       DISCORD_BOT_TOKEN: "${DISCORD_BOT_TOKEN:?Set DISCORD_BOT_TOKEN in .env}"
       DISCORD_ACTIVITY: "${DISCORD_ACTIVITY:-Petal 🌸}"
+      DISCORD_INTERACTIONS_URL: "${DISCORD_INTERACTIONS_URL:-https://petal-backend.blossomvale.dev/discord/interactions}"
     read_only: true
     cap_drop:
       - ALL
