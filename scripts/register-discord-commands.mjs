@@ -1,9 +1,6 @@
-// Registers or updates only these guild commands; never overwrites unrelated commands.
-const {DISCORD_APP_ID:app,DISCORD_GUILD_ID:guild,DISCORD_BOT_TOKEN:token}=process.env;
-if(!/^\d{17,20}$/.test(app??"")||!/^\d{17,20}$/.test(guild??"")||!token){
-    console.error("Set DISCORD_APP_ID, DISCORD_GUILD_ID and DISCORD_BOT_TOKEN in your local environment.");process.exit(1);
-}
-for(const command of [
+import {pathToFileURL} from "node:url";
+import {setTimeout as delay} from "node:timers/promises";
+export const commands=[
     {name:"registration-panel",description:"Publish Petal's registration panel",type:1,default_member_permissions:"32"},
     {name:"register",description:"Privately receive a Petal registration code",type:1},
     {name:"registration-code",description:"Select the existing Petal code shared with Discord members",type:1,default_member_permissions:"32",options:[{name:"code",description:"Search invitations by label or select an available code",type:3,required:true,autocomplete:true,max_length:128}]},
@@ -27,23 +24,58 @@ for(const command of [
     {"name":"registration-create","description":"Generate a new Petal invitation","type":1,"default_member_permissions":"32","options":[{"name":"label","description":"Invitation label","type":3,"required":true,"max_length":100},{"name":"uses","description":"Maximum successful registrations","type":4,"required":true,"min_value":1,"max_value":1000}]},
     {"name":"registration-revoke","description":"Revoke a Petal invitation","type":1,"default_member_permissions":"32","options":[{"name":"code","description":"Full invitation code","type":3,"required":true,"max_length":128}]},
     {"name":"status","description":"Check the Petal backend and database","type":1},
-]){
-    const res=await fetch("https://discord.com/api/v10/applications/"+app+"/guilds/"+guild+"/commands",{
-        method:"POST",headers:{Authorization:"Bot "+token,"Content-Type":"application/json"},body:JSON.stringify(command),
-    });
-    if(!res.ok){console.error("Discord rejected /"+command.name+" (HTTP "+res.status+")");process.exit(1);}
-    console.log("Registered /"+command.name);
-}
-
-// Explicitly remove retired commands without disturbing any unrelated guild commands.
-const commandsUrl="https://discord.com/api/v10/applications/"+app+"/guilds/"+guild+"/commands";
-const authorization={Authorization:"Bot "+token};
-const existing=await fetch(commandsUrl,{headers:authorization});
-if(!existing.ok){console.error("Could not list retired Discord commands (HTTP "+existing.status+")");process.exit(1);}
-for(const command of await existing.json()){
-    if(command.type===1 && ["bug-report","suggest"].includes(command.name)){
-        const removed=await fetch(commandsUrl+"/"+command.id,{method:"DELETE",headers:authorization});
-        if(!removed.ok && removed.status!==404){console.error("Could not remove /"+command.name+" (HTTP "+removed.status+")");process.exit(1);}
-        console.log("Removed retired /"+command.name);
+];
+const retired=new Set(["bug-report","suggest"]);
+const normalizeOption=o=>({
+    type:o.type,name:o.name,description:o.description,required:!!o.required,autocomplete:!!o.autocomplete,
+    min_length:o.min_length??null,max_length:o.max_length??null,min_value:o.min_value??null,max_value:o.max_value??null,
+    choices:(o.choices??[]).map(c=>({name:c.name,value:c.value})),options:(o.options??[]).map(normalizeOption),channel_types:o.channel_types??[]
+});
+const normalize=c=>({type:c.type??1,name:c.name,description:c.description,default_member_permissions:c.default_member_permissions??null,options:(c.options??[]).map(normalizeOption)});
+export const sameCommand=(a,b)=>JSON.stringify(normalize(a))===JSON.stringify(normalize(b));
+export async function syncCommands({app=process.env.DISCORD_APP_ID,guild=process.env.DISCORD_GUILD_ID,token=process.env.DISCORD_BOT_TOKEN?.trim(),request=fetch,sleep=delay,log=console.log,desired=commands}={}){
+    if(!/^\d{17,20}$/.test(app??"")||!/^\d{17,20}$/.test(guild??"")||!token)throw Error("Set DISCORD_APP_ID, DISCORD_GUILD_ID and DISCORD_BOT_TOKEN.");
+    const url="https://discord.com/api/v10/applications/"+app+"/guilds/"+guild+"/commands";
+    const headers={Authorization:"Bot "+token,"Content-Type":"application/json"};
+    let notBefore=0;
+    async function wait(ms){while(ms>0){const chunk=Math.min(ms,2147480000);await sleep(chunk);ms-=chunk;}}
+    async function call(method,path="",body){
+        for(;;){
+            if(notBefore>Date.now())await wait(notBefore-Date.now());
+            const res=await request(url+path,{method,headers,...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(15000)});
+            if(res.status===429){
+                let data={};try{data=await res.json();}catch{}
+                const seconds=[data?.retry_after,res.headers.get("Retry-After"),res.headers.get("X-RateLimit-Reset-After")].filter(v=>v!==null&&v!==undefined&&v!=="").map(Number).filter(v=>Number.isFinite(v)&&v>=0);
+                const ms=Math.max(1000,Math.ceil((seconds.length?Math.max(...seconds):60)*1000))+250;
+                log("Discord command sync rate limited; retrying in "+Math.ceil(ms/1000)+"s (bot stays online).");
+                await wait(ms);notBefore=0;continue;
+            }
+            if(res.headers.get("X-RateLimit-Remaining")==="0"){
+                const seconds=Number(res.headers.get("X-RateLimit-Reset-After")??"0");
+                if(Number.isFinite(seconds)&&seconds>0)notBefore=Date.now()+Math.ceil(seconds*1000)+250;
+            }
+            if(!res.ok && !(method==="DELETE"&&res.status===404))throw Error("Discord command sync "+method+" failed (HTTP "+res.status+")");
+            return res;
+        }
     }
+    const existing=await (await call("GET")).json();
+    if(!Array.isArray(existing))throw Error("Unexpected Discord command list");
+    let created=0,updated=0,unchanged=0,removed=0;
+    for(const command of desired){
+        const previous=existing.find(c=>c.type===(command.type??1)&&c.name===command.name);
+        if(previous&&sameCommand(previous,command)){unchanged++;continue;}
+        const body={...command,default_member_permissions:command.default_member_permissions??null,options:command.options??[]};
+        if(previous){const {type,...edit}=body;await call("PATCH","/"+previous.id,edit);updated++;log("Updated /"+command.name);}
+        else{await call("POST","",body);created++;log("Registered /"+command.name);}
+    }
+    for(const command of existing){
+        if(command.type===1&&retired.has(command.name)){
+            await call("DELETE","/"+command.id);removed++;log("Removed retired /"+command.name);
+        }
+    }
+    log("Discord commands synced: "+created+" created, "+updated+" updated, "+unchanged+" unchanged, "+removed+" removed.");
+    return {created,updated,unchanged,removed};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+    try{await syncCommands();}catch(error){console.error(error instanceof Error?error.message:"Command sync failed");process.exitCode=1;}
 }

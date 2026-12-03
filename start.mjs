@@ -1,10 +1,17 @@
 import { Client, Events, GatewayIntentBits, ActivityType } from "discord.js";
 import {startMonitoring} from "./monitor.mjs";
+import {syncCommands,commands} from "./scripts/register-discord-commands.mjs";
 const token=process.env.DISCORD_BOT_TOKEN?.trim();
 if(!token){console.error("DISCORD_BOT_TOKEN is required");process.exit(1);}
 process.env.DISCORD_BOT_TOKEN=token;
-// Register guild commands on each deployment. The Worker remains the interaction receiver.
-await import("./scripts/register-discord-commands.mjs");
+// Synchronize commands independently of the gateway connection.
+async function registerWhenReady(){
+    try{await syncCommands();}
+    catch(error){
+        console.error("Command synchronization failed: "+(error instanceof Error?error.message:"unknown error")+"; retrying in five minutes.");
+        setTimeout(()=>void registerWhenReady(),300000).unref();
+    }
+}
 // HTTP interactions must be routed to the Worker, not this presence-only gateway.
 const endpoint=process.env.DISCORD_INTERACTIONS_URL || "https://petal-backend.blossomvale.dev/discord/interactions";
 try {
@@ -32,7 +39,7 @@ const client=new Client({
 client.on(Events.InteractionCreate,async interaction=>{
     // A Gateway-delivered interaction means the HTTP endpoint is not active.
     // Do not issue invitations here: the Worker owns registration and authorization.
-    const known=["registration-panel","register","registration-code","registration-status","registration-disable","link","unlink","profile","profile-sharing","stats","friends","movie","show","recommend","watchlist","watchparty","upcoming","episode-reminders","poll","admin-stats","registration-create","registration-revoke","status"];
+    const known=commands.map(c=>c.name);
     if(interaction.guildId!==process.env.DISCORD_GUILD_ID)return;
     const petal=(interaction.isChatInputCommand() || interaction.isAutocomplete())?known.includes(interaction.commandName):interaction.isButton() && (interaction.customId==="petal:registration:v1" || interaction.customId.startsWith("petal:party:"));
     if(!petal)return;
@@ -42,7 +49,7 @@ client.on(Events.InteractionCreate,async interaction=>{
         else if(interaction.isRepliable())await interaction.reply({content:"Petal registration service is not connected. Please contact staff.",flags:64});
     }catch{console.error("Could not acknowledge misrouted interaction");}
 });
-client.once(Events.ClientReady,c=>{console.log("Petal gateway online as "+c.user.tag);startMonitoring(c);});
+client.once(Events.ClientReady,c=>{console.log("Petal gateway online as "+c.user.tag);startMonitoring(c);void registerWhenReady();});
 client.on(Events.ShardResume,id=>console.log("Discord gateway resumed: "+id));
 client.on(Events.ShardReconnecting,id=>console.log("Discord gateway reconnecting: "+id));
 client.on(Events.ShardError,()=>console.error("Discord gateway error; reconnect handled by discord.js"));

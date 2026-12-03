@@ -41,3 +41,7 @@ If migrating from the old petal-backend Docker service, stop the old container b
 ## Account and community features
 
 Pair through Petal Settings → Discord account, then `/link code:`. The pairing code expires in 10 minutes and is single-use. `/unlink`, `/profile`, `/profile-sharing`, `/stats`, `/friends`, `/watchlist`, `/recommend`, `/movie`, `/show`, `/upcoming`, `/watchparty`, `/episode-reminders`, `/poll`, `/admin-stats`, `/registration-create`, `/registration-revoke`, and `/status` are registered at startup. Private history commands are ephemeral; profile sharing and episode DMs are opt-in. For roles see backend Discord docs. GitHub integration is read-only for public release announcements; no GitHub token is needed. Optional announcement/changelog channel IDs in `.env` enable persistent release monitoring; the monitor baselines the current release and announces subsequent releases. No existing releases are spammed. Keep the state volume when upgrading.
+
+## Command synchronization
+
+The gateway goes online before synchronizing commands. It lists existing guild commands, skips identical definitions, patches changed commands, creates missing commands and removes only explicitly retired commands. Discord HTTP 429 responses are retried after the provided rate-limit delay without restarting the gateway. Other synchronization failures retry after five minutes. Run a single gateway instance. The standalone `npm run register-commands` command uses the same synchronizer.

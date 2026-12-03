@@ -7,6 +7,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node --test tests/command-sync.test.mjs
       - run: docker build -f Dockerfile -t petal-discord-test .
       - run: docker run --rm petal-discord-test node --check start.mjs
       - run: docker run --rm petal-discord-test node --check scripts/register-discord-commands.mjs
